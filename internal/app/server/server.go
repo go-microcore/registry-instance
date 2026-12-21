@@ -48,6 +48,15 @@ type (
 		Actions   registryservicev1.ActionsServiceServer
 		Instances registryservicev1.InstancesServiceServer
 		Methods   registryservicev1.MethodsServiceServer
+
+		ClusterEndpoints registryservicev1.ClusterEndpointsServiceServer
+		Clusters         registryservicev1.ClustersServiceServer
+		CORSPolicies     registryservicev1.CORSPoliciesServiceServer
+		Listeners        registryservicev1.ListenersServiceServer
+		Routes           registryservicev1.RoutesServiceServer
+		TLSCertificates  registryservicev1.TLSCertificatesServiceServer
+		TLSProfiles      registryservicev1.TLSProfilesServiceServer
+		VirtualHosts     registryservicev1.VirtualHostsServiceServer
 	}
 
 	// Options defines server primary options.
@@ -112,5 +121,53 @@ func (s *Server) SetupGRPCRouting() {
 	registryservicev1.RegisterMethodsServiceServer(
 		s.Transport.GRPC.ServerManager.Core(),
 		s.Transport.GRPC.Handler.Methods,
+	)
+
+	// ClusterEndpoints service
+	registryservicev1.RegisterClusterEndpointsServiceServer(
+		s.Transport.GRPC.ServerManager.Core(),
+		s.Transport.GRPC.Handler.ClusterEndpoints,
+	)
+
+	// Clusters service
+	registryservicev1.RegisterClustersServiceServer(
+		s.Transport.GRPC.ServerManager.Core(),
+		s.Transport.GRPC.Handler.Clusters,
+	)
+
+	// CORSPolicies service
+	registryservicev1.RegisterCORSPoliciesServiceServer(
+		s.Transport.GRPC.ServerManager.Core(),
+		s.Transport.GRPC.Handler.CORSPolicies,
+	)
+
+	// Listeners service
+	registryservicev1.RegisterListenersServiceServer(
+		s.Transport.GRPC.ServerManager.Core(),
+		s.Transport.GRPC.Handler.Listeners,
+	)
+
+	// Routes service
+	registryservicev1.RegisterRoutesServiceServer(
+		s.Transport.GRPC.ServerManager.Core(),
+		s.Transport.GRPC.Handler.Routes,
+	)
+
+	// TLSCertificates service
+	registryservicev1.RegisterTLSCertificatesServiceServer(
+		s.Transport.GRPC.ServerManager.Core(),
+		s.Transport.GRPC.Handler.TLSCertificates,
+	)
+
+	// TLSProfiles service
+	registryservicev1.RegisterTLSProfilesServiceServer(
+		s.Transport.GRPC.ServerManager.Core(),
+		s.Transport.GRPC.Handler.TLSProfiles,
+	)
+
+	// VirtualHosts service
+	registryservicev1.RegisterVirtualHostsServiceServer(
+		s.Transport.GRPC.ServerManager.Core(),
+		s.Transport.GRPC.Handler.VirtualHosts,
 	)
 }

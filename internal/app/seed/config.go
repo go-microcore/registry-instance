@@ -30,6 +30,12 @@ const (
 		"the minimal set of permissions necessary for the service to function correctly. It is issued only " +
 		"once, cannot be viewed again, and must be kept strictly confidential."
 
+	// DefaultListenerHTTPPort is the default http port.
+	DefaultListenerHTTPPort = uint32(8080)
+
+	// DefaultListenerGRPCPort is the default grpc port.
+	DefaultListenerGRPCPort = uint32(8081)
+
 	// Telemetry
 
 	// DefaultTelemetryEnabled is the default value for enabling telemetry.
@@ -37,6 +43,37 @@ const (
 
 	// DefaultTelemetryServer is the default telemetry server address.
 	DefaultTelemetryServer = "localhost:4317"
+
+	// Redis
+
+	// DefaultRedisAddr is the default Redis address.
+	DefaultRedisAddr = "localhost:6379"
+
+	// DefaultRedisPassword is the default Redis password.
+	DefaultRedisPassword = "password"
+
+	// DefaultRedisDB is the default Redis database number.
+	DefaultRedisDB = 0
+
+	// Postgres
+
+	// DefaultPostgresHost is the default Postgres host.
+	DefaultPostgresHost = "localhost"
+
+	// DefaultPostgresPort is the default Postgres port.
+	DefaultPostgresPort = "5432"
+
+	// DefaultPostgresUser is the default Postgres user.
+	DefaultPostgresUser = "postgres"
+
+	// DefaultPostgresPassword is the default Postgres password.
+	DefaultPostgresPassword = "password"
+
+	// DefaultPostgresDB is the default Postgres database name.
+	DefaultPostgresDB = "postgres"
+
+	// DefaultPostgresSSL is the default Postgres SSL mode.
+	DefaultPostgresSSL = "disable"
 
 	// Auth
 
@@ -48,9 +85,18 @@ type (
 	// Config defines the seed configuration.
 	Config struct {
 		Service   *ConfigService
+		Listener  *ListenerConfig
 		Telemetry *TelemetryConfig
+		Redis     *RedisConfig
+		Postgres  *PostgresConfig
 		Admin     *ConfigAdmin
 		Auth      *ConfigAuth
+	}
+
+	// ListenerConfig contains listener configuration.
+	ListenerConfig struct {
+		HTTPPort uint32
+		GRPCPort uint32
 	}
 
 	// ConfigService contains service configuration.
@@ -67,6 +113,23 @@ type (
 	TelemetryConfig struct {
 		Enabled bool
 		Server  string
+	}
+
+	// RedisConfig defines the Redis configuration.
+	RedisConfig struct {
+		Addr     string
+		Password string
+		DB       int
+	}
+
+	// PostgresConfig defines the Postgres configuration.
+	PostgresConfig struct {
+		Host     string
+		Port     string
+		User     string
+		Password string
+		DB       string
+		SSL      string
 	}
 
 	// ConfigAdmin contains admin configuration.
@@ -113,6 +176,16 @@ func NewConfig() (*Config, error) {
 				DefaultServiceTokenDesc,
 			),
 		},
+		Listener: &ListenerConfig{
+			HTTPPort: env.Uint32Default(
+				"DEFAULT_LISTENER_HTTP_PORT",
+				DefaultListenerHTTPPort,
+			),
+			GRPCPort: env.Uint32Default(
+				"DEFAULT_LISTENER_GRPC_PORT",
+				DefaultListenerGRPCPort,
+			),
+		},
 		Telemetry: &TelemetryConfig{
 			Enabled: env.BoolDefault(
 				"TELEMETRY_ENABLED",
@@ -122,6 +195,19 @@ func NewConfig() (*Config, error) {
 				"TELEMETRY_SERVER",
 				DefaultTelemetryServer,
 			),
+		},
+		Redis: &RedisConfig{
+			Addr:     env.StrDefault("REDIS_ADDR", DefaultRedisAddr),
+			Password: env.StrDefault("REDIS_PASSWORD", DefaultRedisPassword),
+			DB:       env.IntDefault("REDIS_DB", DefaultRedisDB),
+		},
+		Postgres: &PostgresConfig{
+			Host:     env.StrDefault("POSTGRES_HOST", DefaultPostgresHost),
+			Port:     env.StrDefault("POSTGRES_PORT", DefaultPostgresPort),
+			User:     env.StrDefault("POSTGRES_USER", DefaultPostgresUser),
+			Password: env.StrDefault("POSTGRES_PASSWORD", DefaultPostgresPassword),
+			DB:       env.StrDefault("POSTGRES_DB", DefaultPostgresDB),
+			SSL:      env.StrDefault("POSTGRES_SSL", DefaultPostgresSSL),
 		},
 		Admin: &ConfigAdmin{
 			Token: "",

@@ -16,9 +16,14 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/google/uuid"
 	authcommonv1 "go.microcore.dev/auth-contract/gen/microcore/auth/common/v1"
 	authservicev1 "go.microcore.dev/auth-contract/gen/microcore/auth/service/v1"
 	authsdkpolicies "go.microcore.dev/auth-sdk/policies"
+	"go.microcore.dev/controller-service/pkg/domain"
+	corspoliciesip "go.microcore.dev/controller-service/pkg/port/inbound/cors_policies"
+	listenersip "go.microcore.dev/controller-service/pkg/port/inbound/listeners"
+	virtualhostsip "go.microcore.dev/controller-service/pkg/port/inbound/virtual_hosts"
 	registryservicev1 "go.microcore.dev/registry-contract/gen/microcore/registry/service/v1"
 	rerrors "go.microcore.dev/runtime/errors"
 	"go.microcore.dev/runtime/shutdown"
@@ -42,11 +47,14 @@ var ErrInvalidServiceTokenOutput = errors.New("invalid service token output valu
 type (
 	// Seed represents a seed application.
 	Seed struct {
-		Options         *Options
-		Config          *Config
-		Logger          *slog.Logger
-		AuthService     *AuthService
-		AuthSDKPolicies authsdkpolicies.Policies
+		Options             *Options
+		Config              *Config
+		Logger              *slog.Logger
+		VirtualHostsService virtualhostsip.VirtualHosts
+		ListenersService    listenersip.Listeners
+		CORSPoliciesService corspoliciesip.CORSPolicies
+		AuthService         *AuthService
+		AuthSDKPolicies     authsdkpolicies.Policies
 		// Templates
 		outputTokenTpl *template.Template
 	}
@@ -123,6 +131,11 @@ func (s *Seed) Run(ctx context.Context) error {
 		return fmt.Errorf("create service token: %w", err)
 	}
 
+	// Create default objects
+	if err := s.CreateDefaultObjects(ctx); err != nil {
+		return fmt.Errorf("create default objects: %w", err)
+	}
+
 	// Output
 	if err := s.Output(
 		outputConfig,
@@ -147,6 +160,14 @@ func (s *Seed) CreateAuthPolicies(ctx context.Context) error {
 			protodesc.ToFileDescriptorProto(registryservicev1.File_microcore_registry_service_v1_actions_proto),
 			protodesc.ToFileDescriptorProto(registryservicev1.File_microcore_registry_service_v1_instances_proto),
 			protodesc.ToFileDescriptorProto(registryservicev1.File_microcore_registry_service_v1_methods_proto),
+			protodesc.ToFileDescriptorProto(registryservicev1.File_microcore_registry_service_v1_cluster_endpoints_proto),
+			protodesc.ToFileDescriptorProto(registryservicev1.File_microcore_registry_service_v1_clusters_proto),
+			protodesc.ToFileDescriptorProto(registryservicev1.File_microcore_registry_service_v1_cors_policies_proto),
+			protodesc.ToFileDescriptorProto(registryservicev1.File_microcore_registry_service_v1_listeners_proto),
+			protodesc.ToFileDescriptorProto(registryservicev1.File_microcore_registry_service_v1_routes_proto),
+			protodesc.ToFileDescriptorProto(registryservicev1.File_microcore_registry_service_v1_tls_certificates_proto),
+			protodesc.ToFileDescriptorProto(registryservicev1.File_microcore_registry_service_v1_tls_profiles_proto),
+			protodesc.ToFileDescriptorProto(registryservicev1.File_microcore_registry_service_v1_virtual_hosts_proto),
 		},
 	)
 	if err != nil {
@@ -321,6 +342,228 @@ func (s *Seed) CreateServiceToken(ctx context.Context) (string, error) {
 	}
 
 	return token, nil
+}
+
+// CreateDefaultObjects creates default objects.
+func (s *Seed) CreateDefaultObjects(ctx context.Context) error {
+	// Create listeners
+	httpListener, err := s.CreateDefaultListener(
+		ctx,
+		domain.ListenerTypeHTTP,
+		s.Config.Listener.HTTPPort,
+	)
+	if err != nil {
+		return fmt.Errorf("create http listener: %w", err)
+	}
+
+	grpcListener, err := s.CreateDefaultListener(
+		ctx,
+		domain.ListenerTypeGRPC,
+		s.Config.Listener.GRPCPort,
+	)
+	if err != nil {
+		return fmt.Errorf("create grpc listener: %w", err)
+	}
+
+	// Create virtual hosts
+	httpVirtualHost, err := s.CreateDefaultVirtualHost(
+		ctx,
+		httpListener,
+	)
+	if err != nil {
+		return fmt.Errorf("create http virtual host: %w", err)
+	}
+
+	if _, err := s.CreateDefaultVirtualHost(
+		ctx,
+		grpcListener,
+	); err != nil {
+		return fmt.Errorf("create grpc virtual host: %w", err)
+	}
+
+	// Create CORS policy
+	if _, err := s.CreateDefaultCORSPolicy(
+		ctx,
+		httpVirtualHost,
+	); err != nil {
+		return fmt.Errorf("create cors policy: %w", err)
+	}
+
+	return nil
+}
+
+// CreateDefaultListener creates default listener.
+func (s *Seed) CreateDefaultListener(
+	ctx context.Context,
+	ltype domain.ListenerType,
+	port uint32,
+) (*domain.Listener, error) {
+	listeners, err := s.ListenersService.Search(
+		ctx,
+		listenersip.SearchData{
+			Type:   []domain.ListenerType{ltype},
+			System: new(true),
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("search: %w", err)
+	}
+
+	if len(listeners) > 0 {
+		s.Logger.WarnContext(
+			ctx,
+			"listener exist",
+			slog.String("id", listeners[0].ID.String()),
+			slog.String("type", string(listeners[0].Type)),
+			slog.String("address", listeners[0].Address),
+			slog.Uint64("port", uint64(listeners[0].Port)),
+			slog.Bool("system", listeners[0].System),
+		)
+
+		return &listeners[0], nil
+	}
+
+	res, err := s.ListenersService.Create(
+		ctx,
+		listenersip.CreateData{
+			Type:    ltype,
+			Address: "0.0.0.0",
+			Port:    port,
+			System:  true,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create: %w", err)
+	}
+
+	s.Logger.InfoContext(
+		ctx,
+		"listener created",
+		slog.String("id", res.ID.String()),
+		slog.String("type", string(res.Type)),
+		slog.String("address", res.Address),
+		slog.Uint64("port", uint64(res.Port)),
+		slog.Bool("system", res.System),
+	)
+
+	return res, nil
+}
+
+// CreateDefaultVirtualHost creates default virtual host.
+func (s *Seed) CreateDefaultVirtualHost(
+	ctx context.Context,
+	listener *domain.Listener,
+) (*domain.VirtualHost, error) {
+	virtualHosts, err := s.VirtualHostsService.Search(
+		ctx,
+		virtualhostsip.SearchData{
+			ListenerID: []uuid.UUID{listener.ID},
+			System:     new(true),
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("search: %w", err)
+	}
+
+	if len(virtualHosts) > 0 {
+		s.Logger.WarnContext(
+			ctx,
+			"virtual host exist",
+			slog.String("id", virtualHosts[0].ID.String()),
+			slog.String("listener_id", virtualHosts[0].Listener.ID.String()),
+			slog.String("domains", strings.Join(virtualHosts[0].Domains, ",")),
+			slog.Bool("system", virtualHosts[0].System),
+		)
+
+		return &virtualHosts[0], nil
+	}
+
+	res, err := s.VirtualHostsService.Create(
+		ctx,
+		virtualhostsip.CreateData{
+			ListenerID: listener.ID,
+			Domains:    []string{"*"},
+			System:     true,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create: %w", err)
+	}
+
+	s.Logger.InfoContext(
+		ctx,
+		"virtual host created",
+		slog.String("id", res.ID.String()),
+		slog.String("listener_id", res.Listener.ID.String()),
+		slog.String("domains", strings.Join(res.Domains, ",")),
+		slog.Bool("system", res.System),
+	)
+
+	return res, nil
+}
+
+// CreateDefaultCORSPolicy creates default cors policy.
+func (s *Seed) CreateDefaultCORSPolicy(
+	ctx context.Context,
+	virtualHost *domain.VirtualHost,
+) (*domain.CORSPolicy, error) {
+	corsPolicies, err := s.CORSPoliciesService.Search(
+		ctx,
+		corspoliciesip.SearchData{
+			VirtualHostID: []uuid.UUID{virtualHost.ID},
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("search: %w", err)
+	}
+
+	if len(corsPolicies) > 0 {
+		s.Logger.WarnContext(
+			ctx,
+			"cors policy exist",
+			slog.String("id", corsPolicies[0].ID.String()),
+			slog.String("virtual_host_id", corsPolicies[0].VirtualHost.ID.String()),
+			slog.String("allow_origins", strings.Join(corsPolicies[0].AllowOrigins, ",")),
+			slog.String("allow_methods", strings.Join(corsPolicies[0].AllowMethods, ",")),
+			slog.String("allow_headers", strings.Join(corsPolicies[0].AllowHeaders, ",")),
+			slog.String("expose_headers", strings.Join(corsPolicies[0].ExposeHeaders, ",")),
+			slog.Bool("allow_credentials", corsPolicies[0].AllowCredentials),
+			slog.Int("max_age_seconds", corsPolicies[0].MaxAgeSeconds),
+		)
+
+		return &corsPolicies[0], nil
+	}
+
+	res, err := s.CORSPoliciesService.Create(
+		ctx,
+		corspoliciesip.CreateData{
+			VirtualHostID:    virtualHost.ID,
+			AllowOrigins:     []string{"*"},
+			AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+			AllowHeaders:     []string{"*"},
+			ExposeHeaders:    []string{"x-trace-id"},
+			AllowCredentials: false,
+			MaxAgeSeconds:    86400,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create: %w", err)
+	}
+
+	s.Logger.InfoContext(
+		ctx,
+		"cors policy created",
+		slog.String("id", res.ID.String()),
+		slog.String("virtual_host_id", res.VirtualHost.ID.String()),
+		slog.String("allow_origins", strings.Join(res.AllowOrigins, ",")),
+		slog.String("allow_methods", strings.Join(res.AllowMethods, ",")),
+		slog.String("allow_headers", strings.Join(res.AllowHeaders, ",")),
+		slog.String("expose_headers", strings.Join(res.ExposeHeaders, ",")),
+		slog.Bool("allow_credentials", res.AllowCredentials),
+		slog.Int("max_age_seconds", res.MaxAgeSeconds),
+	)
+
+	return res, nil
 }
 
 // OutputConfig prepares writers for outputting the service token.

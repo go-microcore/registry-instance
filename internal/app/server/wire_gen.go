@@ -15,6 +15,7 @@ import (
 	"github.com/ThreeDotsLabs/watermill/message"
 	"github.com/google/uuid"
 	nats3 "github.com/nats-io/nats.go"
+	client3 "go.microcore.dev/audit-sdk/client"
 	"go.microcore.dev/auth-sdk/authorizer"
 	"go.microcore.dev/auth-sdk/authorizer/policies"
 	"go.microcore.dev/auth-sdk/authorizer/roles"
@@ -31,26 +32,68 @@ import (
 	interceptor2 "go.microcore.dev/controller-sdk/grpc/interceptor"
 	"go.microcore.dev/controller-sdk/grpc/interceptor/methods"
 	postgres3 "go.microcore.dev/controller-service/pkg/adapter/outbound/actions/repository/postgres"
+	postgres6 "go.microcore.dev/controller-service/pkg/adapter/outbound/cluster_endpoints/repository/postgres"
+	postgres7 "go.microcore.dev/controller-service/pkg/adapter/outbound/clusters/repository/postgres"
+	postgres8 "go.microcore.dev/controller-service/pkg/adapter/outbound/cors_policies/repository/postgres"
 	postgres4 "go.microcore.dev/controller-service/pkg/adapter/outbound/instances/repository/postgres"
+	postgres9 "go.microcore.dev/controller-service/pkg/adapter/outbound/listeners/repository/postgres"
 	postgres5 "go.microcore.dev/controller-service/pkg/adapter/outbound/methods/repository/postgres"
+	postgres10 "go.microcore.dev/controller-service/pkg/adapter/outbound/routes/repository/postgres"
 	postgres2 "go.microcore.dev/controller-service/pkg/adapter/outbound/services/repository/postgres"
+	postgres11 "go.microcore.dev/controller-service/pkg/adapter/outbound/tls_certificates/repository/postgres"
+	postgres12 "go.microcore.dev/controller-service/pkg/adapter/outbound/tls_profiles/repository/postgres"
+	postgres13 "go.microcore.dev/controller-service/pkg/adapter/outbound/virtual_hosts/repository/postgres"
+	redis5 "go.microcore.dev/controller-service/pkg/adapter/outbound/xds/sync/redis"
 	"go.microcore.dev/controller-service/pkg/port/inbound/actions"
+	"go.microcore.dev/controller-service/pkg/port/inbound/cluster_endpoints"
+	"go.microcore.dev/controller-service/pkg/port/inbound/clusters"
+	"go.microcore.dev/controller-service/pkg/port/inbound/cors_policies"
 	"go.microcore.dev/controller-service/pkg/port/inbound/instances"
+	"go.microcore.dev/controller-service/pkg/port/inbound/listeners"
 	methods2 "go.microcore.dev/controller-service/pkg/port/inbound/methods"
+	"go.microcore.dev/controller-service/pkg/port/inbound/routes"
 	"go.microcore.dev/controller-service/pkg/port/inbound/services"
+	"go.microcore.dev/controller-service/pkg/port/inbound/tls_certificates"
+	"go.microcore.dev/controller-service/pkg/port/inbound/tls_profiles"
+	"go.microcore.dev/controller-service/pkg/port/inbound/virtual_hosts"
 	repository2 "go.microcore.dev/controller-service/pkg/port/outbound/actions/repository"
+	repository5 "go.microcore.dev/controller-service/pkg/port/outbound/cluster_endpoints/repository"
+	repository6 "go.microcore.dev/controller-service/pkg/port/outbound/clusters/repository"
+	repository7 "go.microcore.dev/controller-service/pkg/port/outbound/cors_policies/repository"
 	repository3 "go.microcore.dev/controller-service/pkg/port/outbound/instances/repository"
+	repository8 "go.microcore.dev/controller-service/pkg/port/outbound/listeners/repository"
 	repository4 "go.microcore.dev/controller-service/pkg/port/outbound/methods/repository"
+	repository9 "go.microcore.dev/controller-service/pkg/port/outbound/routes/repository"
 	"go.microcore.dev/controller-service/pkg/port/outbound/services/repository"
+	repository10 "go.microcore.dev/controller-service/pkg/port/outbound/tls_certificates/repository"
+	repository11 "go.microcore.dev/controller-service/pkg/port/outbound/tls_profiles/repository"
+	repository12 "go.microcore.dev/controller-service/pkg/port/outbound/virtual_hosts/repository"
+	"go.microcore.dev/controller-service/pkg/port/outbound/xds/sync"
 	actions2 "go.microcore.dev/controller-service/pkg/services/actions"
+	cluster_endpoints2 "go.microcore.dev/controller-service/pkg/services/cluster_endpoints"
+	clusters2 "go.microcore.dev/controller-service/pkg/services/clusters"
+	cors_policies2 "go.microcore.dev/controller-service/pkg/services/cors_policies"
 	instances2 "go.microcore.dev/controller-service/pkg/services/instances"
+	listeners2 "go.microcore.dev/controller-service/pkg/services/listeners"
 	methods3 "go.microcore.dev/controller-service/pkg/services/methods"
+	routes2 "go.microcore.dev/controller-service/pkg/services/routes"
 	services2 "go.microcore.dev/controller-service/pkg/services/services"
+	tls_certificates2 "go.microcore.dev/controller-service/pkg/services/tls_certificates"
+	tls_profiles2 "go.microcore.dev/controller-service/pkg/services/tls_profiles"
+	virtual_hosts2 "go.microcore.dev/controller-service/pkg/services/virtual_hosts"
 	"go.microcore.dev/registry-contract/gen/microcore/registry/service/v1"
 	actions3 "go.microcore.dev/registry-instance/internal/adapter/inbound/grpc/handler/v1/actions"
+	cluster_endpoints3 "go.microcore.dev/registry-instance/internal/adapter/inbound/grpc/handler/v1/cluster_endpoints"
+	clusters3 "go.microcore.dev/registry-instance/internal/adapter/inbound/grpc/handler/v1/clusters"
+	cors_policies3 "go.microcore.dev/registry-instance/internal/adapter/inbound/grpc/handler/v1/cors_policies"
 	instances3 "go.microcore.dev/registry-instance/internal/adapter/inbound/grpc/handler/v1/instances"
+	listeners3 "go.microcore.dev/registry-instance/internal/adapter/inbound/grpc/handler/v1/listeners"
 	methods4 "go.microcore.dev/registry-instance/internal/adapter/inbound/grpc/handler/v1/methods"
+	routes3 "go.microcore.dev/registry-instance/internal/adapter/inbound/grpc/handler/v1/routes"
 	services3 "go.microcore.dev/registry-instance/internal/adapter/inbound/grpc/handler/v1/services"
+	tls_certificates3 "go.microcore.dev/registry-instance/internal/adapter/inbound/grpc/handler/v1/tls_certificates"
+	tls_profiles3 "go.microcore.dev/registry-instance/internal/adapter/inbound/grpc/handler/v1/tls_profiles"
+	virtual_hosts3 "go.microcore.dev/registry-instance/internal/adapter/inbound/grpc/handler/v1/virtual_hosts"
 	"go.microcore.dev/runtime/db/postgres"
 	client2 "go.microcore.dev/runtime/db/postgres/client"
 	"go.microcore.dev/runtime/db/redis"
@@ -64,7 +107,7 @@ import (
 	"go.microcore.dev/runtime/messaging/subscriber/nats"
 	redis2 "go.microcore.dev/runtime/messaging/subscriber/redis"
 	"go.microcore.dev/runtime/telemetry"
-	client3 "go.microcore.dev/runtime/transport/grpc/client"
+	client4 "go.microcore.dev/runtime/transport/grpc/client"
 	core2 "go.microcore.dev/runtime/transport/grpc/client/core"
 	"go.microcore.dev/runtime/transport/grpc/server"
 	"go.microcore.dev/runtime/transport/grpc/server/core"
@@ -202,7 +245,111 @@ func Init(ctx context.Context, opts *Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	serverServer := newServer(config, opts, logger, serverManager, server, worker, servicesServiceServer, actionsServiceServer, instancesServiceServer, methodsServiceServer)
+	client, err := newAuditClient(config, serverMessmanager)
+	if err != nil {
+		return nil, err
+	}
+	repository4, err := newClusterEndpointsRepositoryOutboundAdapter(postgresManager)
+	if err != nil {
+		return nil, err
+	}
+	sync, err := newXDSSyncOutboundAdapter(redisManager)
+	if err != nil {
+		return nil, err
+	}
+	clusterEndpoints, err := newClusterEndpointsService(repository4, sync)
+	if err != nil {
+		return nil, err
+	}
+	clusterEndpointsServiceServer, err := newClusterEndpointsGRPCHandler(client, clusterEndpoints)
+	if err != nil {
+		return nil, err
+	}
+	repository5, err := newClustersRepositoryOutboundAdapter(postgresManager)
+	if err != nil {
+		return nil, err
+	}
+	clusters, err := newClustersService(repository5, sync)
+	if err != nil {
+		return nil, err
+	}
+	clustersServiceServer, err := newClustersGRPCHandler(client, clusters)
+	if err != nil {
+		return nil, err
+	}
+	repository6, err := newCORSPoliciesRepositoryOutboundAdapter(postgresManager)
+	if err != nil {
+		return nil, err
+	}
+	corsPolicies, err := newCORSPoliciesService(repository6, sync)
+	if err != nil {
+		return nil, err
+	}
+	corsPoliciesServiceServer, err := newCORSPoliciesGRPCHandler(client, corsPolicies)
+	if err != nil {
+		return nil, err
+	}
+	repository7, err := newListenersRepositoryOutboundAdapter(postgresManager)
+	if err != nil {
+		return nil, err
+	}
+	listeners, err := newListenersService(repository7, sync)
+	if err != nil {
+		return nil, err
+	}
+	listenersServiceServer, err := newListenersGRPCHandler(client, listeners)
+	if err != nil {
+		return nil, err
+	}
+	repository8, err := newRoutesRepositoryOutboundAdapter(postgresManager)
+	if err != nil {
+		return nil, err
+	}
+	routes, err := newRoutesService(repository8, sync)
+	if err != nil {
+		return nil, err
+	}
+	routesServiceServer, err := newRoutesGRPCHandler(client, routes)
+	if err != nil {
+		return nil, err
+	}
+	repository9, err := newTLSCertificatesRepositoryOutboundAdapter(postgresManager)
+	if err != nil {
+		return nil, err
+	}
+	tlsCertificates, err := newTLSCertificatesService(repository9, sync)
+	if err != nil {
+		return nil, err
+	}
+	tlsCertificatesServiceServer, err := newTLSCertificatesGRPCHandler(client, tlsCertificates)
+	if err != nil {
+		return nil, err
+	}
+	repository10, err := newTLSProfilesRepositoryOutboundAdapter(postgresManager)
+	if err != nil {
+		return nil, err
+	}
+	tlsProfiles, err := newTLSProfilesService(repository10, sync)
+	if err != nil {
+		return nil, err
+	}
+	tlsProfilesServiceServer, err := newTLSProfilesGRPCHandler(client, tlsProfiles)
+	if err != nil {
+		return nil, err
+	}
+	repository11, err := newVirtualHostsRepositoryOutboundAdapter(postgresManager)
+	if err != nil {
+		return nil, err
+	}
+	virtualHosts, err := newVirtualHostsService(repository11, sync)
+	if err != nil {
+		return nil, err
+	}
+	virtualHostsServiceServer, err := newVirtualHostsGRPCHandler(client, virtualHosts)
+	if err != nil {
+		return nil, err
+	}
+	serverServer := newServer(config, opts, logger, serverManager, server, worker, servicesServiceServer, actionsServiceServer, instancesServiceServer, methodsServiceServer, clusterEndpointsServiceServer, clustersServiceServer, corsPoliciesServiceServer, listenersServiceServer, routesServiceServer, tlsCertificatesServiceServer, tlsProfilesServiceServer, virtualHostsServiceServer)
 	return serverServer, nil
 }
 
@@ -555,14 +702,30 @@ func newGRPCHealthServer(
 	return server2, nil
 }
 
+func newAuditClient(
+	cfg *Config, messmanager2 *messmanager,
+) (client3.Client, error) {
+	client4, err := client3.Init(
+		&client3.Options{
+			MessagingManager: messmanager2.service,
+			ServiceToken:     cfg.Service.Token,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init audit client %w", err)
+	}
+
+	return client4, nil
+}
+
 func newControllerClientWorker(
 	cfg *Config,
 	opts *Options,
 	telemetryManager telemetry.Manager,
 ) (worker.Worker, error) {
 
-	clientManager, err := client3.New(
-		cfg.Controller.Server, client3.WithCoreOptions(core2.WithTransportCredentials(insecure.NewCredentials()), core2.WithChainUnaryInterceptor(client3.UnaryTelemetryInterceptor(telemetryManager)), core2.WithChainStreamInterceptor(client3.StreamTelemetryInterceptor(telemetryManager)),
+	clientManager, err := client4.New(
+		cfg.Controller.Server, client4.WithCoreOptions(core2.WithTransportCredentials(insecure.NewCredentials()), core2.WithChainUnaryInterceptor(client4.UnaryTelemetryInterceptor(telemetryManager)), core2.WithChainStreamInterceptor(client4.StreamTelemetryInterceptor(telemetryManager)),
 		),
 	)
 	if err != nil {
@@ -575,7 +738,7 @@ func newControllerClientWorker(
 			Token:              cfg.Controller.Token,
 			Name:               opts.Name,
 			Version:            opts.Version,
-			ServiceDescriptors: []protoreflect.FileDescriptor{registryservicev1.File_microcore_registry_service_v1_services_proto, registryservicev1.File_microcore_registry_service_v1_actions_proto, registryservicev1.File_microcore_registry_service_v1_instances_proto, registryservicev1.File_microcore_registry_service_v1_methods_proto},
+			ServiceDescriptors: []protoreflect.FileDescriptor{registryservicev1.File_microcore_registry_service_v1_services_proto, registryservicev1.File_microcore_registry_service_v1_actions_proto, registryservicev1.File_microcore_registry_service_v1_instances_proto, registryservicev1.File_microcore_registry_service_v1_methods_proto, registryservicev1.File_microcore_registry_service_v1_cluster_endpoints_proto, registryservicev1.File_microcore_registry_service_v1_clusters_proto, registryservicev1.File_microcore_registry_service_v1_cors_policies_proto, registryservicev1.File_microcore_registry_service_v1_listeners_proto, registryservicev1.File_microcore_registry_service_v1_routes_proto, registryservicev1.File_microcore_registry_service_v1_tls_certificates_proto, registryservicev1.File_microcore_registry_service_v1_tls_profiles_proto, registryservicev1.File_microcore_registry_service_v1_virtual_hosts_proto},
 			Host:               cfg.Controller.InstranceAdverise.Host,
 			Port:               cfg.Controller.InstranceAdverise.Port,
 			System:             false,
@@ -771,6 +934,132 @@ func newMethodsRepositoryOutboundAdapter(
 	return adapter2, nil
 }
 
+func newClusterEndpointsRepositoryOutboundAdapter(
+	postgresManager postgres.Manager,
+) (repository5.Repository, error) {
+	adapter2, err := postgres6.Init(
+		&postgres6.Options{
+			PostgresManager: postgresManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init cluster endpoints repository outbound adapter: %w", err)
+	}
+	return adapter2, nil
+}
+
+func newClustersRepositoryOutboundAdapter(
+	postgresManager postgres.Manager,
+) (repository6.Repository, error) {
+	adapter2, err := postgres7.Init(
+		&postgres7.Options{
+			PostgresManager: postgresManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init clusters repository outbound adapter: %w", err)
+	}
+	return adapter2, nil
+}
+
+func newCORSPoliciesRepositoryOutboundAdapter(
+	postgresManager postgres.Manager,
+) (repository7.Repository, error) {
+	adapter2, err := postgres8.Init(
+		&postgres8.Options{
+			PostgresManager: postgresManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init cors policies repository outbound adapter: %w", err)
+	}
+	return adapter2, nil
+}
+
+func newListenersRepositoryOutboundAdapter(
+	postgresManager postgres.Manager,
+) (repository8.Repository, error) {
+	adapter2, err := postgres9.Init(
+		&postgres9.Options{
+			PostgresManager: postgresManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init listeners repository outbound adapter: %w", err)
+	}
+	return adapter2, nil
+}
+
+func newRoutesRepositoryOutboundAdapter(
+	postgresManager postgres.Manager,
+) (repository9.Repository, error) {
+	adapter2, err := postgres10.Init(
+		&postgres10.Options{
+			PostgresManager: postgresManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init routes repository outbound adapter: %w", err)
+	}
+	return adapter2, nil
+}
+
+func newTLSCertificatesRepositoryOutboundAdapter(
+	postgresManager postgres.Manager,
+) (repository10.Repository, error) {
+	adapter2, err := postgres11.Init(
+		&postgres11.Options{
+			PostgresManager: postgresManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init tls certificates repository outbound adapter: %w", err)
+	}
+	return adapter2, nil
+}
+
+func newTLSProfilesRepositoryOutboundAdapter(
+	postgresManager postgres.Manager,
+) (repository11.Repository, error) {
+	adapter2, err := postgres12.Init(
+		&postgres12.Options{
+			PostgresManager: postgresManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init tls profiles repository outbound adapter: %w", err)
+	}
+	return adapter2, nil
+}
+
+func newVirtualHostsRepositoryOutboundAdapter(
+	postgresManager postgres.Manager,
+) (repository12.Repository, error) {
+	adapter2, err := postgres13.Init(
+		&postgres13.Options{
+			PostgresManager: postgresManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init virtual hosts repository outbound adapter: %w", err)
+	}
+	return adapter2, nil
+}
+
+func newXDSSyncOutboundAdapter(
+	redisManager redis.Manager,
+) (sync.Sync, error) {
+	adapter2, err := redis5.Init(
+		&redis5.Options{
+			RedisManager: redisManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init xds sync outbound adapter: %w", err)
+	}
+	return adapter2, nil
+}
+
 func newServicesService(
 	servicesRepository repository.Repository,
 ) (services.Services, error) {
@@ -843,6 +1132,134 @@ func newMethodsService(
 	return service, nil
 }
 
+func newClusterEndpointsService(repository13 repository5.Repository,
+
+	xdsSync sync.Sync,
+) (cluster_endpoints.ClusterEndpoints, error) {
+	service, err := cluster_endpoints2.Init(
+		&cluster_endpoints2.Options{
+			Repository: repository13,
+			XDSSync:    xdsSync,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init cluster endpoints service: %w", err)
+	}
+	return service, nil
+}
+
+func newClustersService(repository13 repository6.Repository,
+
+	xdsSync sync.Sync,
+) (clusters.Clusters, error) {
+	service, err := clusters2.Init(
+		&clusters2.Options{
+			Repository: repository13,
+			XDSSync:    xdsSync,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init clusters service: %w", err)
+	}
+	return service, nil
+}
+
+func newCORSPoliciesService(repository13 repository7.Repository,
+
+	xdsSync sync.Sync,
+) (cors_policies.CORSPolicies, error) {
+	service, err := cors_policies2.Init(
+		&cors_policies2.Options{
+			Repository: repository13,
+			XDSSync:    xdsSync,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init cors policies service: %w", err)
+	}
+	return service, nil
+}
+
+func newListenersService(repository13 repository8.Repository,
+
+	xdsSync sync.Sync,
+) (listeners.Listeners, error) {
+	service, err := listeners2.Init(
+		&listeners2.Options{
+			Repository: repository13,
+			XDSSync:    xdsSync,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init listeners service: %w", err)
+	}
+	return service, nil
+}
+
+func newRoutesService(repository13 repository9.Repository,
+
+	xdsSync sync.Sync,
+) (routes.Routes, error) {
+	service, err := routes2.Init(
+		&routes2.Options{
+			Repository: repository13,
+			XDSSync:    xdsSync,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init routes service: %w", err)
+	}
+	return service, nil
+}
+
+func newTLSCertificatesService(repository13 repository10.Repository,
+
+	xdsSync sync.Sync,
+) (tls_certificates.TLSCertificates, error) {
+	service, err := tls_certificates2.Init(
+		&tls_certificates2.Options{
+			Repository: repository13,
+			XDSSync:    xdsSync,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init tls certificates service: %w", err)
+	}
+	return service, nil
+}
+
+func newTLSProfilesService(repository13 repository11.Repository,
+
+	xdsSync sync.Sync,
+) (tls_profiles.TLSProfiles, error) {
+	service, err := tls_profiles2.Init(
+		&tls_profiles2.Options{
+			Repository: repository13,
+			XDSSync:    xdsSync,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init tls profiles service: %w", err)
+	}
+	return service, nil
+}
+
+func newVirtualHostsService(repository13 repository12.Repository,
+
+	xdsSync sync.Sync,
+) (virtual_hosts.VirtualHosts, error) {
+	service, err := virtual_hosts2.Init(
+		&virtual_hosts2.Options{
+			Repository: repository13,
+			XDSSync:    xdsSync,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init virtual hosts service: %w", err)
+	}
+	return service, nil
+}
+
 func newServicesGRPCHandler(
 	service services.Services,
 ) (registryservicev1.ServicesServiceServer, error) {
@@ -899,6 +1316,134 @@ func newMethodsGRPCHandler(
 	return h, nil
 }
 
+func newClusterEndpointsGRPCHandler(
+	auditClient client3.Client,
+	service cluster_endpoints.ClusterEndpoints,
+) (registryservicev1.ClusterEndpointsServiceServer, error) {
+	h, err := cluster_endpoints3.Init(
+		&cluster_endpoints3.Options{
+			AuditClient: auditClient,
+			Service:     service,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init cluster endpoints grpc handler: %w", err)
+	}
+	return h, nil
+}
+
+func newClustersGRPCHandler(
+	auditClient client3.Client,
+	service clusters.Clusters,
+) (registryservicev1.ClustersServiceServer, error) {
+	h, err := clusters3.Init(
+		&clusters3.Options{
+			AuditClient: auditClient,
+			Service:     service,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init clusters grpc handler: %w", err)
+	}
+	return h, nil
+}
+
+func newCORSPoliciesGRPCHandler(
+	auditClient client3.Client,
+	service cors_policies.CORSPolicies,
+) (registryservicev1.CORSPoliciesServiceServer, error) {
+	h, err := cors_policies3.Init(
+		&cors_policies3.Options{
+			AuditClient: auditClient,
+			Service:     service,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init cors policies grpc handler: %w", err)
+	}
+	return h, nil
+}
+
+func newListenersGRPCHandler(
+	auditClient client3.Client,
+	service listeners.Listeners,
+) (registryservicev1.ListenersServiceServer, error) {
+	h, err := listeners3.Init(
+		&listeners3.Options{
+			AuditClient: auditClient,
+			Service:     service,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init listeners grpc handler: %w", err)
+	}
+	return h, nil
+}
+
+func newRoutesGRPCHandler(
+	auditClient client3.Client,
+	service routes.Routes,
+) (registryservicev1.RoutesServiceServer, error) {
+	h, err := routes3.Init(
+		&routes3.Options{
+			AuditClient: auditClient,
+			Service:     service,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init routes grpc handler: %w", err)
+	}
+	return h, nil
+}
+
+func newTLSCertificatesGRPCHandler(
+	auditClient client3.Client,
+	service tls_certificates.TLSCertificates,
+) (registryservicev1.TLSCertificatesServiceServer, error) {
+	h, err := tls_certificates3.Init(
+		&tls_certificates3.Options{
+			AuditClient: auditClient,
+			Service:     service,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init tls certificates grpc handler: %w", err)
+	}
+	return h, nil
+}
+
+func newTLSProfilesGRPCHandler(
+	auditClient client3.Client,
+	service tls_profiles.TLSProfiles,
+) (registryservicev1.TLSProfilesServiceServer, error) {
+	h, err := tls_profiles3.Init(
+		&tls_profiles3.Options{
+			AuditClient: auditClient,
+			Service:     service,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init tls profiles grpc handler: %w", err)
+	}
+	return h, nil
+}
+
+func newVirtualHostsGRPCHandler(
+	auditClient client3.Client,
+	service virtual_hosts.VirtualHosts,
+) (registryservicev1.VirtualHostsServiceServer, error) {
+	h, err := virtual_hosts3.Init(
+		&virtual_hosts3.Options{
+			AuditClient: auditClient,
+			Service:     service,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init virtual hosts grpc handler: %w", err)
+	}
+	return h, nil
+}
+
 func newAuthGRPCInterceptor(authorizer2 authorizer.Authorizer,
 
 ) (interceptor.Interceptor, error) {
@@ -941,6 +1486,14 @@ func newServer(
 	actionsGRPCHandler registryservicev1.ActionsServiceServer,
 	instancesGRPCHandler registryservicev1.InstancesServiceServer,
 	methodsGRPCHandler registryservicev1.MethodsServiceServer,
+	clusterEndpointsGRPCHandler registryservicev1.ClusterEndpointsServiceServer,
+	clustersGRPCHandler registryservicev1.ClustersServiceServer,
+	corsPoliciesGRPCHandler registryservicev1.CORSPoliciesServiceServer,
+	listenersGRPCHandler registryservicev1.ListenersServiceServer,
+	routesGRPCHandler registryservicev1.RoutesServiceServer,
+	tlsCertificatesGRPCHandler registryservicev1.TLSCertificatesServiceServer,
+	tlsProfilesGRPCHandler registryservicev1.TLSProfilesServiceServer,
+	virtualHostsGRPCHandler registryservicev1.VirtualHostsServiceServer,
 ) *Server {
 	return &Server{
 		Config:  config,
@@ -954,10 +1507,18 @@ func newServer(
 				ServerManager: grpcServerManager,
 				HealthServer:  grpcHealthServer,
 				Handler: &GRPCTransportHandler{
-					Services:  servicesGRPCHandler,
-					Actions:   actionsGRPCHandler,
-					Instances: instancesGRPCHandler,
-					Methods:   methodsGRPCHandler,
+					Services:         servicesGRPCHandler,
+					Actions:          actionsGRPCHandler,
+					Instances:        instancesGRPCHandler,
+					Methods:          methodsGRPCHandler,
+					ClusterEndpoints: clusterEndpointsGRPCHandler,
+					Clusters:         clustersGRPCHandler,
+					CORSPolicies:     corsPoliciesGRPCHandler,
+					Listeners:        listenersGRPCHandler,
+					Routes:           routesGRPCHandler,
+					TLSCertificates:  tlsCertificatesGRPCHandler,
+					TLSProfiles:      tlsProfilesGRPCHandler,
+					VirtualHosts:     virtualHostsGRPCHandler,
 				},
 			},
 		},

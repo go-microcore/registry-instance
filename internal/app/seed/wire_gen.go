@@ -13,6 +13,24 @@ import (
 	policies3 "go.microcore.dev/auth-sdk/policies"
 	"go.microcore.dev/auth-service/pkg/port/inbound/policies"
 	policies2 "go.microcore.dev/auth-service/pkg/services/policies"
+	postgres4 "go.microcore.dev/controller-service/pkg/adapter/outbound/cors_policies/repository/postgres"
+	postgres2 "go.microcore.dev/controller-service/pkg/adapter/outbound/listeners/repository/postgres"
+	postgres3 "go.microcore.dev/controller-service/pkg/adapter/outbound/virtual_hosts/repository/postgres"
+	redis2 "go.microcore.dev/controller-service/pkg/adapter/outbound/xds/sync/redis"
+	"go.microcore.dev/controller-service/pkg/port/inbound/cors_policies"
+	"go.microcore.dev/controller-service/pkg/port/inbound/listeners"
+	"go.microcore.dev/controller-service/pkg/port/inbound/virtual_hosts"
+	repository3 "go.microcore.dev/controller-service/pkg/port/outbound/cors_policies/repository"
+	"go.microcore.dev/controller-service/pkg/port/outbound/listeners/repository"
+	repository2 "go.microcore.dev/controller-service/pkg/port/outbound/virtual_hosts/repository"
+	"go.microcore.dev/controller-service/pkg/port/outbound/xds/sync"
+	cors_policies2 "go.microcore.dev/controller-service/pkg/services/cors_policies"
+	listeners2 "go.microcore.dev/controller-service/pkg/services/listeners"
+	virtual_hosts2 "go.microcore.dev/controller-service/pkg/services/virtual_hosts"
+	"go.microcore.dev/runtime/db/postgres"
+	client3 "go.microcore.dev/runtime/db/postgres/client"
+	"go.microcore.dev/runtime/db/redis"
+	client2 "go.microcore.dev/runtime/db/redis/client"
 	"go.microcore.dev/runtime/log"
 	"go.microcore.dev/runtime/telemetry"
 	"go.microcore.dev/runtime/transport/grpc/client"
@@ -49,7 +67,43 @@ func Init(ctx context.Context, opts *Options) (*Seed, error) {
 	if err != nil {
 		return nil, err
 	}
-	seed := newSeed(opts, config, logger, seedAuthServiceGRPCClientManager, policiesPolicies)
+	postgresManager, err := newPostgresManager(config, manager)
+	if err != nil {
+		return nil, err
+	}
+	repository, err := newVirtualHostsRepositoryOutboundAdapter(postgresManager)
+	if err != nil {
+		return nil, err
+	}
+	redisManager, err := newRedisManager(config, manager)
+	if err != nil {
+		return nil, err
+	}
+	sync, err := newXDSSyncOutboundAdapter(redisManager)
+	if err != nil {
+		return nil, err
+	}
+	virtualHosts, err := newVirtualHostsService(repository, sync)
+	if err != nil {
+		return nil, err
+	}
+	repositoryRepository, err := newListenersRepositoryOutboundAdapter(postgresManager)
+	if err != nil {
+		return nil, err
+	}
+	listeners, err := newListenersService(repositoryRepository, sync)
+	if err != nil {
+		return nil, err
+	}
+	repository2, err := newCORSPoliciesRepositoryOutboundAdapter(postgresManager)
+	if err != nil {
+		return nil, err
+	}
+	corsPolicies, err := newCORSPoliciesService(repository2, sync)
+	if err != nil {
+		return nil, err
+	}
+	seed := newSeed(opts, config, logger, seedAuthServiceGRPCClientManager, policiesPolicies, virtualHosts, listeners, corsPolicies)
 	return seed, nil
 }
 
@@ -81,6 +135,46 @@ func newTelemetryManager(
 		return manager, nil
 	}
 	return nil, nil
+}
+
+func newRedisManager(
+	cfg *Config,
+	telemetryManager telemetry.Manager,
+) (redis.Manager, error) {
+	manager := redis.New(redis.WithClientOptions(client2.WithAddr(cfg.Redis.Addr), client2.WithPassword(cfg.Redis.Password), client2.WithDB(cfg.Redis.DB)),
+	)
+	if cfg.Telemetry.Enabled {
+		if err := manager.SetTelemetryManager(telemetryManager); err != nil {
+			return nil, fmt.Errorf("init redis manager: set telemetry manager: %w", err)
+		}
+	}
+	return manager, nil
+}
+
+func newPostgresManager(
+	cfg *Config,
+	telemetryManager telemetry.Manager,
+) (postgres.Manager, error) {
+	manager, err := postgres.New(postgres.WithClientOptions(client3.WithPostgresDSN(fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s",
+		cfg.Postgres.Host,
+		cfg.Postgres.Port,
+		cfg.Postgres.User,
+		cfg.Postgres.Password,
+		cfg.Postgres.DB,
+		cfg.Postgres.SSL,
+	),
+	),
+	),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init postgres manager: %w", err)
+	}
+	if cfg.Telemetry.Enabled {
+		if err := manager.SetTelemetryManager(telemetryManager); err != nil {
+			return nil, fmt.Errorf("init postgres manager: set telemetry manager: %w", err)
+		}
+	}
+	return manager, nil
 }
 
 func newAuthServicePolicies() (policies.Policies, error) {
@@ -127,16 +221,127 @@ func newAuthServiceGRPCClientManager(
 	return &authServiceGRPCClientManager{manager}, nil
 }
 
+func newListenersRepositoryOutboundAdapter(
+	postgresManager postgres.Manager,
+) (repository.Repository, error) {
+	adapter, err := postgres2.Init(
+		&postgres2.Options{
+			PostgresManager: postgresManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init listeners repository outbound adapter: %w", err)
+	}
+	return adapter, nil
+}
+
+func newVirtualHostsRepositoryOutboundAdapter(
+	postgresManager postgres.Manager,
+) (repository2.Repository, error) {
+	adapter, err := postgres3.Init(
+		&postgres3.Options{
+			PostgresManager: postgresManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init virtual hosts repository outbound adapter: %w", err)
+	}
+	return adapter, nil
+}
+
+func newCORSPoliciesRepositoryOutboundAdapter(
+	postgresManager postgres.Manager,
+) (repository3.Repository, error) {
+	adapter, err := postgres4.Init(
+		&postgres4.Options{
+			PostgresManager: postgresManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init cors policies repository outbound adapter: %w", err)
+	}
+	return adapter, nil
+}
+
+func newXDSSyncOutboundAdapter(
+	redisManager redis.Manager,
+) (sync.Sync, error) {
+	adapter, err := redis2.Init(
+		&redis2.Options{
+			RedisManager: redisManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init xds sync outbound adapter: %w", err)
+	}
+	return adapter, nil
+}
+
+func newCORSPoliciesService(repository4 repository3.Repository,
+
+	xdsSync sync.Sync,
+) (cors_policies.CORSPolicies, error) {
+	service, err := cors_policies2.Init(
+		&cors_policies2.Options{
+			Repository: repository4,
+			XDSSync:    xdsSync,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init cors policies service: %w", err)
+	}
+	return service, nil
+}
+
+func newListenersService(repository4 repository.Repository,
+
+	xdsSync sync.Sync,
+) (listeners.Listeners, error) {
+	service, err := listeners2.Init(
+		&listeners2.Options{
+			Repository: repository4,
+			XDSSync:    xdsSync,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init listeners service: %w", err)
+	}
+	return service, nil
+}
+
+func newVirtualHostsService(repository4 repository2.Repository,
+
+	xdsSync sync.Sync,
+) (virtual_hosts.VirtualHosts, error) {
+	service, err := virtual_hosts2.Init(
+		&virtual_hosts2.Options{
+			Repository: repository4,
+			XDSSync:    xdsSync,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("init virtual hosts service: %w", err)
+	}
+	return service, nil
+}
+
 func newSeed(
 	options *Options,
 	config *Config,
 	logger *slog.Logger, authServiceGRPCClientManager2 *authServiceGRPCClientManager,
 	authsdkpolicies policies3.Policies,
+
+	virtualHostsService virtual_hosts.VirtualHosts,
+	listenersService listeners.Listeners,
+	corsPoliciesService cors_policies.CORSPolicies,
 ) *Seed {
 	return &Seed{
-		Options: options,
-		Config:  config,
-		Logger:  logger,
+		Options:             options,
+		Config:              config,
+		Logger:              logger,
+		VirtualHostsService: virtualHostsService,
+		ListenersService:    listenersService,
+		CORSPoliciesService: corsPoliciesService,
 		AuthService: &AuthService{
 			Roles:    authservicev1.NewRolesServiceClient(authServiceGRPCClientManager2.Core()),
 			Tokens:   authservicev1.NewTokensServiceClient(authServiceGRPCClientManager2.Core()),

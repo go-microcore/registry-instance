@@ -18,13 +18,14 @@ require (
 	github.com/nats-io/nats.go v1.52.0
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
+	go.microcore.dev/audit-sdk v1.0.0-rc.6
 	go.microcore.dev/auth-contract v1.2.0
 	go.microcore.dev/auth-sdk v1.0.0-rc.6
 	go.microcore.dev/auth-service v1.0.0-rc.6
 	go.microcore.dev/controller-contract v1.2.0
 	go.microcore.dev/controller-sdk v1.0.0-rc.6
-	go.microcore.dev/controller-service v1.0.0-rc.6
-	go.microcore.dev/registry-contract v1.2.0
+	go.microcore.dev/controller-service v1.0.0-rc.7
+	go.microcore.dev/registry-contract v1.3.0
 	go.microcore.dev/runtime v1.0.0-beta.2
 	golang.org/x/term v0.45.0
 	google.golang.org/grpc v1.81.1
@@ -198,6 +199,7 @@ require (
 	github.com/ldez/tagliatelle v0.7.2 // indirect
 	github.com/ldez/usetesting v0.5.0 // indirect
 	github.com/leonklingele/grouper v1.1.2 // indirect
+	github.com/lib/pq v1.12.3 // indirect
 	github.com/lithammer/shortuuid/v3 v3.0.7 // indirect
 	github.com/lmittmann/tint v1.1.3 // indirect
 	github.com/lucasb-eyer/go-colorful v1.2.0 // indirect
@@ -298,6 +300,7 @@ require (
 	go-simpler.org/sloglint v0.11.1 // indirect
 	go.augendre.info/arangolint v0.4.0 // indirect
 	go.augendre.info/fatcontext v0.9.0 // indirect
+	go.microcore.dev/audit-contract v1.2.0 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/contrib/bridges/otelslog v0.19.0 // indirect
 	go.opentelemetry.io/contrib/processors/minsev v0.16.1 // indirect
